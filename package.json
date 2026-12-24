@@ -1,0 +1,13 @@
+{
+  "name": "shelf-for-two",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "seal": "node tools/seal.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
+  }
+}
