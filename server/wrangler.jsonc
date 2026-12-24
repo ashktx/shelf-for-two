@@ -1,0 +1,8 @@
+{
+  "name": "shelf-mailbox",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "SHELF", "class_name": "Shelf" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shelf"] }],
+  "ratelimits": [{ "name": "RATE", "namespace_id": "7402", "simple": { "limit": 60, "period": 60 } }]
+}
