@@ -4,10 +4,11 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/core.test.mjs test/server.test.mjs",
     "seal": "node tools/seal.mjs"
   },
   "devDependencies": {
-    "axe-core": "^4.14.1"
+    "axe-core": "^4.14.1",
+    "miniflare": "^5.20261217.1"
   }
 }
