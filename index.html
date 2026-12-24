@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c4DHDdYrI114U7UvzT6Ux4fd0wazCYU7jdP1xJ6/QXM=' 'sha256-O6WzV6CxipPLX/Eec+oC4YiBwpIOakuy/BqQhF8+Hrs='; style-src 'unsafe-inline'; font-src data:; img-src 'self' data: https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9OWg0UVS+g16VacTxs3vR1LjDjrKKb2Pj86kz3woK1M=' 'sha256-OEu+6KNuHKFs7B/bMSN7niDxHkBZmiJ2FkZ37SP8RUY='; style-src 'unsafe-inline'; font-src data:; img-src 'self' data: https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Shelf for Two</title>
 <meta name="description" content="Read a book a day each, teach it at dinner, and keep them all on one shelf.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -146,7 +146,7 @@ button.lesson, .answer:not(:disabled) { cursor: pointer; } button.lesson:active,
 .absent { width: calc(148 * var(--px)); aspect-ratio: 2/3; margin-left: 1.75rem; border-radius: 3px 5px 5px 3px; border: 1px dashed rgb(255 255 255 / .5); background: linear-gradient(115deg, rgb(255 255 255 / .1), rgb(255 255 255 / .03)); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; padding-top: 1.25rem; } .pair > div { display: grid; gap: 1.6rem; justify-items: center; align-content: end; } .pair p { display: grid; gap: .1rem; width: 100%; } .pair p span { color: var(--soft); font-size: .9375rem; } .pair p strong { font-weight: 600; line-height: 1.28; text-wrap: balance; }
 .rest h1 { margin-top: 1rem; } .rest .btn { margin-top: .25rem; }
-.extra { display: grid; gap: .875rem; margin-top: 1.5rem; padding: 1.4rem 1.35rem 1.5rem; border-radius: 24px; background: var(--glass); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); } .extra > p:not(.small) { color: var(--soft); } .extra .btn.glass { justify-self: start; } .extra .row { justify-content: flex-start; gap: .625rem; }
+.extra { display: grid; gap: .875rem; margin-top: 1.5rem; padding: 1.4rem 1.35rem 1.5rem; border-radius: 24px; background: var(--glass); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); } .extra > p:not(.small) { color: rgb(255 255 255 / .94); } .extra .btn.glass { justify-self: start; background: rgb(0 0 0 / .22); } .extra .row { justify-content: flex-start; gap: .625rem; }
 .memory { grid-template-columns: auto minmax(0, 1fr); gap: 1.75rem; align-items: center; padding-left: 1.6rem; } .memory > div { display: grid; gap: .5rem; } .memory h2 { font-size: 1.25rem; } .quote { font-style: italic; color: var(--soft); }
 .alert { background: var(--paper); color: var(--type); margin-block: 1rem; } .alert p { color: var(--quiet) !important; } .alert .btn { background: var(--type); color: #fff; } .alert .btn.glass { background: #e4dcd5; color: var(--type); }
 
@@ -250,7 +250,7 @@ const Core = (() => {
   const isDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d));
   const isId = x => typeof x === 'string' && /^[a-z0-9]{8,32}$/.test(x);
 
-  const blank = () => ({ v: 1, me: { id: '', name: '' }, partner: { id: '', name: '' }, mine: {}, theirs: {}, sent: {}, opened: {}, results: {}, partnerResults: {}, library: [], backedUp: '', draft: null });
+  const blank = () => ({ v: 1, me: { id: '', name: '' }, partner: { id: '', name: '' }, mine: {}, theirs: {}, sent: {}, opened: {}, results: {}, partnerResults: {}, library: [], backedUp: '', sync: null, draft: null });
   const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
 
   // Days are plain YYYY-MM-DD strings, stepped in UTC so daylight saving never moves them.
@@ -321,7 +321,7 @@ const Core = (() => {
       v: 1, me: { id: s.me.id, name: line(s.me.name, 40) || 'Me' },
       partner: { id: isId(s.partner?.id) ? s.partner.id : '', name: line(s.partner?.name, 40) || 'Partner' },
       mine: days(s.mine), theirs: days(s.theirs), sent: byDay(s.sent, Boolean), opened: byDay(s.opened, Boolean),
-      results: byDay(s.results, cleanResult), partnerResults: byDay(s.partnerResults, cleanResult), library: cleanLibrary(s.library), backedUp: isDate(s.backedUp) ? s.backedUp : '',
+      results: byDay(s.results, cleanResult), partnerResults: byDay(s.partnerResults, cleanResult), library: cleanLibrary(s.library), backedUp: isDate(s.backedUp) ? s.backedUp : '', sync: cleanSync(s.sync),
       draft: s.draft && isDate(s.draft.date) ? { ...cleanEntry(s.draft), step: ['book', 'gist', 'take'].includes(s.draft.step) ? s.draft.step : 'book' } : null,
     };
   }
@@ -414,14 +414,18 @@ Use straight double quotes around every name and text. Inside the text, use sing
     return e;
   }
 
-  // A day's book travels inside a chat message: JSON, deflated, base64url.
   const LIMIT = 200000;
-  async function encode(packet) {
-    const s = new Blob([JSON.stringify(packet)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    let bin = ''; for (const b of new Uint8Array(await new Response(s).arrayBuffer())) bin += String.fromCharCode(b);
-    // Chat apps turn double marks into styling, so a dot goes between them.
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').replace(/([-_])(?=\1)/g, '$1.');
+  const b64 = bytes => { let bin = ''; for (const b of bytes) bin += String.fromCharCode(b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const un64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const deflate = async x => new Uint8Array(await new Response(new Blob([JSON.stringify(x)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  async function inflate(bytes) {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let size = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > LIMIT) { reader.cancel().catch(() => {}); throw 0; } parts.push(value); }
+    return JSON.parse(await new Blob(parts).text());
   }
+
+  // A day's book travels inside a chat message: JSON, deflated, base64url. Chat apps turn double marks into styling, so a dot goes between them.
+  const encode = async packet => b64(await deflate(packet)).replace(/([-_])(?=\1)/g, '$1.');
   // Telegram cuts messages at 4,096 characters, so older scores are left out when a message runs long. They went with earlier books.
   async function pack(s, day) { let code; for (const n of [14, 5, 1, 0]) { code = await encode(packetFor(s, day, n)); if (code.length < 3700) break; } return code; }
   async function decode(text) {
@@ -431,13 +435,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
   }
   async function unpack(code) {
     let p;
-    try {
-      const bytes = Uint8Array.from(atob(code.replace(/\./g, '').replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      const parts = []; let size = 0;
-      for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > LIMIT) { reader.cancel().catch(() => {}); throw 0; } parts.push(value); }
-      p = JSON.parse(await new Blob(parts).text());
-    } catch { fail('The message is damaged or cut off. Ask them to send it again.'); }
+    try { p = await inflate(un64(code.replace(/\./g, ''))); } catch { fail('The message is damaged or cut off. Ask them to send it again.'); }
     const entry = cleanEntry(p?.entry);
     if (p?.v !== 1 || !isId(p.from?.id) || !entry.date || !entry.book.title || entry.keep < 0) fail('The message is damaged or cut off. Ask them to send it again.');
     return { v: 1, from: { id: p.from.id, name: line(p.from.name, 40) || 'Partner' }, to: line(p.to, 40), entry, results: byDay(p.results, cleanResult) };
@@ -456,6 +454,71 @@ Use straight double quotes around every name and text. Inside the text, use sing
     for (const [k, r] of Object.entries(p.results)) s.partnerResults[k] = newest ? { ...s.partnerResults[k], ...r } : { ...r, ...s.partnerResults[k] };
     return d;
   }
+
+  // ---- the shared shelf ----
+  // One secret opens it. From the secret come three keys: a token the mailbox sees, a lock it never sees, and one that hides whose book is whose.
+  const isSecret = x => typeof x === 'string' && /^[\w-]{43}$/.test(x);
+  const newSync = secret => ({ secret: secret || b64(crypto.getRandomValues(new Uint8Array(32))), rev: 0, mate: '', login: false, seen: {} });
+  const cleanSync = x => isSecret(x?.secret) ? { secret: x.secret, rev: Number.isSafeInteger(x.rev) && x.rev > 0 ? x.rev : 0, mate: isId(x.mate) ? x.mate : '', login: !!x.login, seen: Object.fromEntries(Object.entries(x.seen && typeof x.seen === 'object' ? x.seen : {}).filter(([k, v]) => (k === 'me' || isDate(k)) && typeof v === 'string' && v.length < 24)) } : null;
+  const bytes = t => new TextEncoder().encode(t);
+  async function unlock(secret) {
+    const base = await crypto.subtle.importKey('raw', un64(secret), 'HKDF', false, ['deriveBits', 'deriveKey']), way = info => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: bytes('shelf-for-two ' + info) });
+    return {
+      token: b64(new Uint8Array(await crypto.subtle.deriveBits(way('token'), base, 256))),
+      lock: await crypto.subtle.deriveKey(way('lock'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+      names: await crypto.subtle.deriveKey(way('names'), base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']),
+    };
+  }
+  const itemId = async (k, x) => b64(new Uint8Array(await crypto.subtle.sign('HMAC', k.names, bytes(x.who + ' ' + x.day)))).slice(0, 22);
+  async function seal(k, id, x) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bytes(id) }, k.lock, await deflate(x)));
+    const out = new Uint8Array(12 + body.length); out.set(iv); out.set(body, 12); return b64(out);
+  }
+  // Returns null for anything that was not locked with this shelf's key, or was moved to another place.
+  async function open(k, id, data) { try { const u = un64(data); return await inflate(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12), additionalData: bytes(id) }, k.lock, u.slice(12)))); } catch { return null; } }
+
+  // A short mark of a record, to know what has changed since it was last sent. The quiz is left out, because phones drop it once it is used.
+  const mark = x => { const t = JSON.stringify(x, (k, v) => k === 'quiz' && Array.isArray(v) ? undefined : v); let n = 2166136261; for (let i = 0; i < t.length; i++) n = Math.imul(n ^ t.charCodeAt(i), 16777619); return (n >>> 0).toString(36) + '.' + t.length.toString(36); };
+  // What this phone knows that the shared shelf does not: one record for the reader, and one for each day.
+  function outbox(s) {
+    const who = s.me.id, some = d => Object.keys(s.results[d] || {}).length > 0, days = new Set([...Object.keys(s.mine).filter(d => s.sent[d]), ...Object.keys(s.results).filter(some)]);
+    return [{ who, day: 'me', name: s.me.name, them: s.partner.name }, ...[...days].sort().map(d => ({ who, day: d, ...(s.sent[d] && s.mine[d] && { e: cleanEntry(s.mine[d]) }), ...(some(d) && { r: cleanResult(s.results[d]) }), ...(s.opened[d] && { o: 1 }) }))]
+      .map(x => ({ x, sig: mark(x) })).filter(o => s.sync.seen[o.x.day] !== o.sig);
+  }
+  // Takes one record from the shared shelf. Returns true if there is something new to show.
+  // For your own records the shelf's version wins, so two devices of one reader settle instead of overwriting each other.
+  function absorb(s, x) {
+    if (!isId(x?.who)) return false;
+    const own = x.who === s.me.id, d = x.day; let news = false;
+    if (own) { if (d === 'me' || isDate(d)) s.sync.seen[d] = mark(x); }
+    else {
+      if (s.sync.mate && s.sync.mate !== x.who) return false;
+      s.sync.mate = x.who; if (s.partner.id !== x.who) { s.partner = { id: x.who, name: s.partner.name }; news = true; }
+    }
+    if (!isDate(d)) return news;
+    const e = cleanEntry({ ...x.e, date: d }), side = own ? s.mine : s.theirs, was = side[d];
+    if (e.book.title && e.keep >= 0) {
+      if (own) s.sent[d] = true;
+      // A partner's book you have opened is never rewritten. It can still gain a cover.
+      if (was && !own && s.opened[d]) { if (!was.book.cover && e.book.cover) { was.book.cover = e.book.cover; news = true; } }
+      else if (!was || mark(was) !== mark(e)) { side[d] = { ...e, quiz: e.quiz.length ? e.quiz : was?.quiz || [] }; news = true; }
+    }
+    const all = own ? s.results : s.partnerResults, r = cleanResult(x.r), next = cleanResult({ ...all[d], ...r });
+    if (Object.keys(r).length && JSON.stringify(next) !== JSON.stringify(cleanResult(all[d]))) { all[d] = next; news = true; }
+    if (own && x.o && !s.opened[d]) { s.opened[d] = true; news = true; }
+    return news;
+  }
+  const members = recs => recs.filter(x => x?.day === 'me' && isId(x.who)).map(x => ({ id: x.who, name: line(x.name, 40) || 'Reader', them: line(x.them, 40) })).slice(0, 2);
+  // Puts this phone on a shared shelf as one of its two readers. Books already here come along.
+  function join(s, secret, recs, id, name) {
+    const all = members(recs), me = all.find(m => m.id === id), other = all.find(m => m.id !== id);
+    s.partner = { id: other?.id || '', name: (s.partner.id && s.partner.id === other?.id ? s.partner.name : other?.name || me?.them || s.partner.name) || 'Partner' };
+    s.me = { id, name: line(name, 40) || me?.name || s.me.name }; s.sync = { ...newSync(secret), mate: other?.id || '' };
+    for (const x of recs) absorb(s, x);
+  }
+  // A login is the secret and who you are, kept by the phone behind Face ID or a fingerprint.
+  const packLogin = s => new Uint8Array([1, ...un64(s.sync.secret), ...bytes(s.me.id)]);
+  const readLogin = buf => { const u = new Uint8Array(buf || 0), id = new TextDecoder().decode(u.slice(33)); if (u[0] !== 1 || u.length < 33) fail('That login is not for a shelf here.'); return { secret: b64(u.slice(1, 33)), who: isId(id) ? id : '' }; };
 
   // The day on the table. A book you can unwrap comes first, however late it arrived. Then last night's, if it was never sent.
   // Then a partner's book from yesterday, today or, from a time zone ahead, tomorrow.
@@ -534,7 +597,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
     return books;
   }
 
-  return { blank, newId, localDay, addDays, daysBetween, dayNumber, cleanEntry, cleanState, gistPrompt, fixPrompt, parseAnswer, encode, decode, packetFor, merge, openDay, settle, pack, sameTitle, related, questions, score, quizDay, lookBack, shelf, parseLibrary, upNext };
+  return { newSync, isSecret, unlock, itemId, seal, open, outbox, absorb, members, join, packLogin, readLogin, blank, newId, localDay, addDays, daysBetween, dayNumber, cleanEntry, cleanState, gistPrompt, fixPrompt, parseAnswer, encode, decode, packetFor, merge, openDay, settle, pack, sameTitle, related, questions, score, quizDay, lookBack, shelf, parseLibrary, upNext };
 })();
 </script>
 <script id="ui">
@@ -753,7 +816,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
   // shortcut: one browser allows about 2.6 million characters on iPhone, roughly a year for two people. Move to IndexedDB before the warning shows.
   function save() {
     clearTimeout(later); later = 0; if (sample) return; const t = JSON.stringify(s);
-    try { localStorage.setItem(KEY, t); warn(t.length > 2.1e6 ? 'This browser is running out of room for your shelf. Save a backup from the Shelf page.' : ''); }
+    try { localStorage.setItem(KEY, t); warn(t.length > 2.1e6 ? 'This browser is running out of room for your shelf. Save a backup from the Shelf page.' : ''); if (s.sync && !syncing) pushSoon(); }
     catch { warn('This browser is not saving your shelf. Private browsing or full storage can cause this. Save a backup from the Shelf page, then open the app in a normal window.'); }
   }
   // Typing is saved just after you pause, because a full shelf takes a moment to write.
@@ -808,6 +871,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
   }
 
   async function receive(text, replace) {
+    const link = typeof text === 'string' && text.match(/#join=([\w-]{43})(?![\w-])/); if (link) return openShelf(link[1]);
     const p = typeof text === 'string' ? await Core.decode(text) : text;
     if (sample) leaveSample();
     if (!s.me.id) { pending = p; go(); return; }
@@ -826,15 +890,18 @@ Use straight double quotes around every name and text. Inside the text, use sing
   let sending = false;
   async function send(d, share) { if (sending) return; sending = true; try { await sendNow(d, share); } finally { sending = false; } }
   async function sendNow(d, share) {
+    if (s.sync && canShare()) { await flyOff(d); s.sent[d] = true; save(); sync(); go(top); say(`On its way to ${mate()}.`); return; }
     const viaSheet = share && navigator.share;
     if (!sample) {
       const text = await outgoing(d);
       if (viaSheet) { try { await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; if (!await copy(text)) return showText('Copy this whole message', text, () => { s.sent[d] = true; save(); }); } }
       else if (!await copy(text)) return showText('Copy this whole message', text, () => { s.sent[d] = true; save(); });
     }
+    await flyOff(d); s.sent[d] = true; ui.copied = !viaSheet && !sample; save(); go(top); say(viaSheet ? 'Sent.' : `Copied. Paste it into a chat with ${mate()}.`);
+  }
+  async function flyOff(d) {
     const box = $('.stage .tome'); buzz(10);
     if (box && !s.sent[d] && !calm()) await box.animate([{ transform: 'none' }, { transform: 'translateY(3%) scale(.97)', offset: .22, easing: 'cubic-bezier(.6,0,.9,.4)' }, { transform: 'translateY(-125vh) rotate(5deg) scale(.86)' }], { duration: 620, fill: 'forwards' }).finished;
-    s.sent[d] = true; ui.copied = !viaSheet && !sample; save(); go(top); say(viaSheet ? 'Sent.' : `Copied. Paste it into a chat with ${mate()}.`);
   }
   const showText = (label, text, taken) => { if ($('#out')) return $('#out').focus(); $('#panel').append(h('div', { class: 'field' }, h('label', { for: 'out' }, label), h('textarea', { id: 'out', rows: 5, readonly: true, onfocus: e => { e.target.select(); taken?.(); } }, text))); $('#out').focus(); };
 
@@ -933,8 +1000,8 @@ Use straight double quotes around every name and text. Inside the text, use sing
       !theirs && h('fieldset', { class: 'seg' }, h('legend', { class: 'sr' }, 'Today you are reading'), radio('two', 'Two books'), radio('same', 'The same book')),
       theirs && h('div', { class: 'gifted' }, gift(theirs.book, { from: mate(), to: s.me.name, w: 62, rest: -18 }), h('p', null, `${mate()}’s book is wrapped. Finish yours to open it.`)),
       form, out, rail,
-      theirs ? btn(`Skip this one, and put ${mate()}’s book on the shelf`, () => go(() => { s.opened[d] = true; save(); }), 'link') : h('details', { class: 'got' }, h('summary', null, `Got a message from ${mate()}?`), pasteBox('in', `Or paste ${mate()}’s message here`, `Paste ${mate()}’s message`, receive)),
-      quiz(), memory(back));
+      theirs ? btn(`Skip this one, and put ${mate()}’s book on the shelf`, () => go(() => { s.opened[d] = true; save(); }), 'link') : !(s.sync?.mate && canShare()) && h('details', { class: 'got' }, h('summary', null, `Got a message from ${mate()}?`), pasteBox('in', `Or paste ${mate()}’s message here`, `Paste ${mate()}’s message`, receive)),
+      sharing(), quiz(), memory(back));
   }
 
   function askAI() {
@@ -984,11 +1051,14 @@ Use straight double quotes around every name and text. Inside the text, use sing
   function ready(d) {
     const e = s.mine[d], closing = ui.wrapping; ui.wrapping = false; shine(e.book);
     return scene(gift(e.book, { from: s.me.name, to: mate(), name: 'mine', closing, spin: closing ? 0 : 40 }), h('h1', { id: 'ready', tabindex: '-1' }, `Wrapped for ${mate()}`),
-      h('p', { class: 'lead' }, d < today() && !s.theirs[d] ? 'This one is from yesterday and has not been sent.' : s.theirs[d] ? `${mate()}’s book is here too. Send yours first, so neither of you peeks.` : `${mate()} gets a message with your book inside. It stays wrapped until they finish theirs.`),
-      btn(`Send it to ${mate()}`, () => send(d, true), 'wide'), navigator.share && btn('Copy the message', () => send(d, false), 'link'), d < today() && !s.theirs[d] && btn('Keep it to myself', () => go(() => { s.sent[d] = true; save(); top(); }), 'link'));
+      h('p', { class: 'lead' }, d < today() && !s.theirs[d] ? 'This one is from yesterday and has not been sent.' : s.theirs[d] ? `${mate()}’s book is here too. Send yours first, so neither of you peeks.` : s.sync && canShare() ? `It goes straight to your shared shelf, and stays wrapped until ${mate()} finishes a book too.` : `${mate()} gets a message with your book inside. It stays wrapped until they finish theirs.`),
+      btn(`Send it to ${mate()}`, () => send(d, true), 'wide'), navigator.share && !(s.sync && canShare()) && btn('Copy the message', () => send(d, false), 'link'), !(s.sync && canShare()) && d < today() && !s.theirs[d] && btn('Keep it to myself', () => go(() => { s.sent[d] = true; save(); top(); }), 'link'));
   }
   function waiting(d) {
     const e = s.mine[d]; shine(e.book);
+    if (s.sync && canShare()) return scene([tome(e.book, { w: 158, rest: 16, name: 'mine' }), h('span', { class: 'absent', 'aria-hidden': 'true' })], h('h1', null, `Waiting for ${mate()}`),
+      h('p', { class: 'lead' }, s.sync.mate ? `Yours is on the shared shelf, wrapped. ${mate()}’s book shows up here as soon as they finish.` : `Your book is wrapped and ready. ${mate()} still needs to open your invite.`),
+      s.sync.mate ? btn(`Tell ${mate()} it is there`, async ev => { const b = ev.currentTarget, how = await pass(`I finished a book and wrapped it for you. Read yours, then open mine: ${base()}`); if (how === 'copied') b.textContent = 'Copied. Paste it into a chat'; }, 'wide') : btn('Send the invite again', invite, 'wide'));
     return scene([tome(e.book, { w: 158, rest: 16, name: 'mine' }), h('span', { class: 'absent', 'aria-hidden': 'true' })], h('h1', null, ui.copied ? 'Copied to your clipboard' : `Waiting for ${mate()}`),
       h('p', { class: 'lead' }, ui.copied ? `Paste it into any chat with ${mate()}. When their book comes back, open it from the message or paste it here.` : 'When their book comes back, open it from the message or paste it here.'),
       pasteBox('in', `Or paste ${mate()}’s message here`, `Paste ${mate()}’s message`, receive), btn('Send it again', () => send(d, true), 'link'));
@@ -997,7 +1067,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
     const m = s.mine[d], t = s.theirs[d]; if (!lit) shine(m.book);
     const g = gift(t.book, { from: mate(), to: s.me.name, name: 'theirs', spin: 46, onopen: () => go(() => { ui.unwrapped = d; top(); }, '#guess') });
     return scene(h('div', { class: 'stack' }, h('span', { class: 'behind' }, tome(m.book, { w: 176, rest: 14, name: 'mine' })), h('span', { class: 'ahead' }, g)), h('h1', null, `${mate()} finished a book`), h('p', { class: 'lead' }, 'Slide the band off, then guess which lesson they kept.'),
-      btn('Unwrap it', () => g.pull(2), 'wide'), !sample && btn('Send mine again', () => send(d, true), 'link'));
+      btn('Unwrap it', () => g.pull(2), 'wide'), !sample && !(s.sync && canShare()) && btn('Send mine again', () => send(d, true), 'link'));
   }
   function guess(d) {
     const e = s.theirs[d], done = ui.pick != null, right = ui.pick === e.keep; shine(e.book); let busy = false;
@@ -1031,7 +1101,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
     const foot = h('div', { class: 'talk-foot' }, land ? btn('Put them on the shelf', finish, 'wide') : btn(i < qs.length - 1 ? 'Next question' : 'Finish', () => to(i + 1), 'wide'), flip);
     const el = h('section', { class: 'talk' + (ui.flat && !land ? ' flat' : ''), 'aria-label': 'Questions for the table' }, bar,
       ui.flat && !land ? [h('div', { class: 'half far', 'aria-hidden': 'true' }, h('p', { class: cls }, words(qs[i]))), h('div', { class: 'half' }, h('p', { class: cls, id: 'question', tabindex: '-1' }, words(qs[i])))]
-        : land ? h('div', { class: 'land' }, h('h1', null, 'Where did you two land?'), field('note', 'One line to remember tonight by', r.note, v => { s.results[d] = { ...s.results[d], note: v.trim() }; saveSoon(); }, 3), h('p', { class: 'hint' }, `${mate()} sees this line with your next book.`))
+        : land ? h('div', { class: 'land' }, h('h1', null, 'Where did you two land?'), field('note', 'One line to remember tonight by', r.note, v => { s.results[d] = { ...s.results[d], note: v.trim() }; saveSoon(); }, 3), h('p', { class: 'hint' }, s.sync?.mate ? `${mate()} sees this line too.` : `${mate()} sees this line with your next book.`))
           : [pair(d, 118), h('p', { class: cls, id: 'question', tabindex: '-1' }, words(qs[i]))], foot);
     drag(el, { start: e => e.pointerType !== 'mouse' && !e.target.closest('.tome,textarea'), move() {}, up: (dx, v) => { if (dx < -60 || v < -500) { if (!land) to(i + 1); } else if (dx > 60 || v > 500) to(i - 1); } });
     return el;
@@ -1062,18 +1132,20 @@ Use straight double quotes around every name and text. Inside the text, use sing
 
   // ---- shelf ----
   function viewShelf() {
-    const all = Core.shelf(s), who = ui.who || 'all', items = all.filter(it => who === 'all' || it.reads.some(r => r.who === who)), sc = Core.score(s), back = Core.lookBack(s, today()); shine(back?.e.book || all[0]?.book);
+    const all = Core.shelf(s), who = ui.who || 'all', items = all.filter(it => who === 'all' || it.reads.some(r => r.who === who)), sc = Core.score(s), back = Core.lookBack(s, today()), gifts = Object.keys(s.theirs).filter(d => !s.opened[d]); shine(back?.e.book || all[0]?.book);
     const mind = sc.mine.of + sc.theirs.of, hits = sc.mine.right + sc.theirs.right;
     const seg = (v, t) => h('label', null, h('input', { type: 'radio', name: 'who', value: v, checked: who === v, onchange: () => go(() => { ui.who = v; }, `input[name=who][value=${v}]`) }), h('span', null, t));
     // A lost phone is the likeliest way to lose a shelf, so an old backup moves this card to the top.
-    const age = s.backedUp && Core.daysBetween(s.backedUp, today()), due = !sample && all.length > 6 && (!s.backedUp || age > 30);
-    const safe = !sample && h('section', { class: 'extra', id: 'safe' }, h('h2', null, 'Keep it safe'), h('p', null, due ? `These ${all.length} books are only in this browser. ${s.backedUp ? `Your last backup was ${age} days ago.` : 'You have not saved a backup yet.'}` : 'Your shelf is stored only in this browser. Save a backup now and then, or to move to a new phone.'), row(btn('Save a backup', backup, due ? '' : 'glass'), restoreBtn()));
+    const age = s.backedUp && Core.daysBetween(s.backedUp, today()), due = !sample && !s.sync?.mate && all.length > 6 && (!s.backedUp || age > 30);
+    const safe = !sample && h('section', { class: 'extra', id: 'safe' }, h('h2', null, 'Keep it safe'), h('p', null, due ? `These ${all.length} books are only in this browser. ${s.backedUp ? `Your last backup was ${age} days ago.` : 'You have not saved a backup yet.'}` : s.sync?.mate ? `Your books are on this phone, on ${mate()}’s, and locked in your shared shelf. A backup file is one more copy. It can open your shelf, so keep it private.` : 'Your shelf is stored only in this browser. Save a backup now and then, or to move to a new phone.'), row(btn('Save a backup', backup, due ? '' : 'glass'), restoreBtn()));
     return h('div', { class: 'shelfview' }, due && safe, ui.note && h('p', { class: 'extra note' }, ui.note), memory(back),
       h('div', { class: 'head' }, h('h1', { id: 'shelf', tabindex: '-1' }, 'Your shelf'), all.length > 0 && h('p', null, `${all.length} ${all.length === 1 ? 'book' : 'books'}`)),
       h('p', { class: 'lead' }, all.length ? (hits ? `You read each other’s minds ${mind === 1 ? 'on the first try' : `${hits} of ${mind} times`}. ${sc.total} ${sc.total === 1 ? 'point' : 'points'} together.` : 'Guess each other\u2019s picks to start scoring.') : 'Books land here once you have both opened them.'),
       all.length > 1 && h('fieldset', { class: 'seg' }, h('legend', { class: 'sr' }, 'Show books read by'), seg('all', 'All'), seg('me', s.me.name), seg('partner', mate())),
+      gifts.length > 0 && who !== 'me' && h('p', { class: 'extra note' }, `${mate()} has a book wrapped for you. ${s.mine[gifts[0]] ? 'Open it on the Today page.' : 'Finish yours to open it.'}`),
       items.length > 0 && h('ul', { class: 'grid' }, items.map((it, i) => { const names = [...new Set(it.reads.map(r => r.who === 'me' ? s.me.name : mate()))].join(' and '), b = h('button', { type: 'button', class: 'gi', 'data-fit': '', 'aria-label': `Open ${named(it.book)}, read by ${names}`, onclick: ev => openBook(it, ev.currentTarget) }, cover(it.book, false, true)); b.style.setProperty('--ar', shape(it.book)); const li = h('li', null, b, h('p', { 'aria-hidden': 'true' }, names)); li.style.setProperty('--i', Math.min(i, 14)); return li; })),
       !all.length && h('ul', { class: 'grid', 'aria-hidden': 'true' }, [0, 1, 2].map(i => { const li = h('li', null, h('span', { class: 'gi' }, h('span', { class: 'cv none' }))); li.style.setProperty('--i', i); return li; })),
+      sharing(true),
       !sample && h('section', { class: 'extra' }, h('h2', null, 'Your Goodreads list'), h('p', null, s.library.length ? `${Core.upNext(s).length} books waiting. Import a new file any time to refresh them.` : 'On a computer, open Goodreads, then My Books, Import and export, Export Library. Choose that file here and your Want to Read shelf shows up when you pick a book.'), importBtn()),
       !due && safe);
   }
@@ -1085,7 +1157,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
   const importBtn = () => filePick('books', 'Choose the Goodreads file', '.csv,text/csv', t => { const l = Core.parseLibrary(t); go(() => { s.library = l; save(); }); say(`${l.length} books added to your list`); });
   const restoreBtn = () => filePick('restore', 'Restore a backup', '.json,application/json', (t, err) => {
     let next; try { next = Core.cleanState(JSON.parse(t)); } catch { throw new Error('This file is not a Shelf for Two backup.'); }
-    const put = () => { go(() => { s = next; pending = null; ui = fresh(); save(); top(); }); say('Shelf restored.'); };
+    const put = () => { go(() => { s = next; pending = null; ui = fresh(); save(); top(); }); say('Shelf restored.'); wake(); };
     if (!s.me.id) return put();
     err.replaceChildren(h('p', null, `This replaces the ${Core.shelf(s).length} books here with the ${Core.shelf(next).length} in the backup.`), row(btn('Replace them', put), btn('Cancel', () => err.replaceChildren(), 'glass')));
   });
@@ -1107,12 +1179,12 @@ Use straight double quotes around every name and text. Inside the text, use sing
       ev.preventDefault(); const me = $('#me').value.trim(), them = $('#them').value.trim(); if (!me || !them) { $('#s-err').textContent = 'Both names are needed. They go on the books you send.'; (me ? $('#them') : $('#me')).focus(); return; }
       if (me.toLowerCase() === them.toLowerCase()) { $('#s-err').textContent = 'Use two different names, so the app can tell you apart.'; $('#me').focus(); return; }
       s.me = { id: Core.newId(), name: me }; s.partner = { id: pending?.from.id || '', name: them }; save(); navigator.storage?.persist?.().catch(() => {});
-      const p = pending; pending = null; lit = null; if (p) receive(p).catch(e => { go(); say(e.message); }); else go(top);
+      const p = pending; pending = null; lit = null; if (p) receive(p).catch(e => { go(); say(e.message); }); else go(() => { ui.names = false; ui.step = canShare() ? 'invite' : null; top(); });
     };
     const inputs = () => [h('form', { onsubmit: start, class: 'names' }, h('h1', { class: 'mid' }, 'Who is reading?'), h('div', { class: 'field' }, h('label', { for: 'me' }, 'Your name'), h('input', { id: 'me', maxlength: 40, autocomplete: 'given-name', value: pending?.to || '' })), h('div', { class: 'field' }, h('label', { for: 'them' }, 'Your reading partner'), h('input', { id: 'them', maxlength: 40, autocomplete: 'off', value: from || '' })), h('p', { class: 'err', id: 's-err', role: 'alert' }), h('button', { class: 'btn wide' }, from ? 'Start, and see the book' : 'Start the shelf'),
       ios && h('p', { class: 'hint' }, 'On iPhone, use Share, then Add to Home Screen, and start there. Safari can clear a site you have not opened for a week.'))];
     const hello = () => [h('h1', { class: 'big' }, from ? `${from} wrapped a book for you` : 'Shelf for Two'), h('p', { class: 'lead' }, from ? `Read one of your own first, then open ${from}’s together.` : 'Read a book a day each. Teach it at dinner. Keep them all on one shelf.'), btn(from ? 'Begin' : 'Start your shelf', () => go(() => { ui.names = true; top(); }, '#me'), 'wide'),
-      from ? h('p', { class: 'hint' }, 'Already have a shelf? Open it the way you usually do, then copy the whole message and paste it there.') : btn('Look around a sample shelf', () => go(() => { sample = true; s = sampleShelf(); ui = fresh(); lit = null; top(); }), 'glass wide'), row(restoreBtn())];
+      from ? h('p', { class: 'hint' }, 'Already have a shelf? Open it the way you usually do, then copy the whole message and paste it there.') : [canLogin() && btn('Sign in', orShow(signIn, '#in-err'), 'glass wide'), h('p', { class: 'err', id: 'in-err', role: 'alert' })], row(!from && btn('Look around a sample shelf', () => go(() => { sample = true; s = sampleShelf(); ui = fresh(); lit = null; top(); }), canLogin() ? 'link' : 'glass wide'), restoreBtn())];
     return h('div', { class: 'setup' + (ui.names ? ' naming' : '') }, h('div', { class: 'stage' }, stage), h('div', { class: 'panel' }, ui.names ? inputs() : hello()));
   }
 
@@ -1120,14 +1192,14 @@ Use straight double quotes around every name and text. Inside the text, use sing
   const trouble = () => h('section', { class: 'extra alert', role: 'alert' }, h('h2', null, 'This screen could not open'), h('p', null, 'Your books are still saved. Save a backup, then start today again.'), row(btn('Save a backup', backup), btn('Start today again', () => { s.draft = null; ui = fresh(); save(); render(); }, 'glass')));
   function render() {
     const isReady = !!s.me.id; let view, d = today();
-    try { if (isReady && !sample) Core.settle(s, d); d = day(); view = isReady ? (ui.tab === 'shelf' ? viewShelf() : viewToday()) : viewSetup(); } catch (e) { console.error(e); view = trouble(); } if (ui.tab === 'shelf' || !isReady) document.body.classList.remove('talking', 'busy');
+    try { if (isReady && !sample) Core.settle(s, d); d = day(); view = ui.join ? viewJoin() : isReady ? (ui.tab === 'shelf' ? viewShelf() : ui.step ? viewStep() : viewToday()) : viewSetup(); } catch (e) { console.error(e); view = trouble(); } if (ui.tab === 'shelf' || !isReady || ui.join || ui.step) document.body.classList.remove('talking', 'busy');
     document.body.classList.remove('finding'); $('#bar').hidden = !isReady; $('#sample').hidden = !sample; $('#when').replaceChildren(h('b', null, on(d, { weekday: 'long' })), on(d, { month: 'long', day: 'numeric' }));
     $('main').replaceChildren(...[view].flat(9).filter(Boolean));
     document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); $('#tabs').dataset.at = ui.tab; findCovers();
   }
   document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { if (ui.tab === b.dataset.tab) return scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); buzz(5); go(() => { ui.tab = b.dataset.tab; ui.note = null; top(); }); }));
   $('#sample button').addEventListener('click', () => go(() => { leaveSample(); top(); }));
-  const fromLink = () => { if (!location.hash.startsWith('#s=')) return; const t = location.hash; history.replaceState(null, '', location.pathname + location.search); receive(t).catch(e => { $('main').prepend(h('p', { class: 'extra alert', role: 'alert' }, e.message)); }); };
+  const fromLink = () => { if (!/^#(s|join)=/.test(location.hash)) return; const t = location.hash; history.replaceState(null, '', location.pathname + location.search); receive(t).catch(e => { $('main').prepend(h('p', { class: 'extra alert', role: 'alert' }, e.message)); }); };
   addEventListener('hashchange', fromLink);
   addEventListener('storage', ev => { if (ev.key === KEY && !sample) { s = load(); render(); } });
   let shown = today(); document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== shown) { shown = today(); if (!s.draft && ui.talk < 0) { ui = fresh(); render(); } } });
@@ -1216,6 +1288,130 @@ Use straight double quotes around every name and text. Inside the text, use sing
     }
     close.focus({ preventScroll: true });
   }
+
+  // ---- the shared shelf ----
+  // The address of the mailbox both phones talk to (see server/). Leave it empty and books travel by message only.
+  const SYNC = '';
+  const canShare = () => SYNC && !sample && self.crypto?.subtle && self.CompressionStream;
+  const canLogin = () => canShare() && self.PublicKeyCredential && location.protocol !== 'file:';
+  let opened = null, syncing = false, more = false, pushWait = 0, pollWait = 0, pace = 15000, net = 'ok';
+  const keysFor = async secret => (opened?.secret === secret ? opened : opened = { secret, ...await Core.unlock(secret) });
+
+  async function post(body) {
+    // Plain text keeps this a single request, with no extra permission check before it.
+    const r = await fetch(SYNC, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(20000), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    if (r.status === 410) throw Object.assign(new Error('Sharing was stopped on this shelf. Ask for a new link.'), { code: 'gone' });
+    const x = r.ok && await r.json(); if (!x || !Number.isSafeInteger(x.rev) && !x.gone) throw new Error('Could not reach the shared shelf. Check your connection and try again.');
+    return { rev: x.rev, more: x.more === true, items: Array.isArray(x.items) ? x.items.filter(i => Array.isArray(i) && typeof i[0] === 'string' && typeof i[1] === 'string') : [] };
+  }
+
+  // Sends what this phone has and takes what the other one left. Safe to call at any time.
+  async function sync(onlyIfNew) {
+    if (!canShare() || !s.sync) return; if (syncing) { more = true; return; }
+    const mine = s, sent = new Set(); let news = false, was = mine.theirs[day()]; syncing = true;
+    try {
+      const k = await keysFor(mine.sync.secret);
+      for (let n = 0; n < 80; n++) {
+        const waiting = Core.outbox(mine), put = []; let size = 0; if (onlyIfNew && !n && !waiting.length) return;
+        while (put.length < Math.min(40, waiting.length) && size < 120000) { const { x } = waiting[put.length], id = await Core.itemId(k, x), data = await Core.seal(k, id, x); put.push([id, data]); sent.add(data); size += data.length; }
+        const got = await post({ token: k.token, since: mine.sync.rev, put }); if (s !== mine || !mine.sync) return;
+        waiting.slice(0, put.length).forEach(o => { mine.sync.seen[o.x.day] = o.sig; });
+        // The mailbox knows less than this phone does, so it was emptied. Fill it again.
+        if (got.rev < mine.sync.rev) { mine.sync.rev = 0; mine.sync.seen = {}; continue; }
+        for (const [id, data] of got.items) { const x = !sent.has(data) && await Core.open(k, id, data); if (x && Core.absorb(mine, x)) news = true; }
+        mine.sync.rev = got.rev; if (!got.more && put.length === waiting.length) break;
+      }
+      net = 'ok'; if (news) Core.settle(mine, today()); save();
+    } catch (e) {
+      if (s !== mine) return;
+      if (e.code === 'gone') { s.sync = null; save(); go(() => { ui = fresh(); ui.tab = 'shelf'; ui.note = `Sharing with ${mate()} has stopped. Every book already here stays.`; top(); }); return; }
+      net = 'off';
+    } finally { syncing = false; if (more) { more = false; pushSoon(); } }
+    const here = !was && s.theirs[day()] && !s.opened[day()]; if (here) say(`${mate()}\u2019s book has arrived.`);
+    // New books show up by themselves, but never under someone's fingers.
+    if (news && ui.talk < 0 && ui.pick == null && !ui.unwrapped && !ui.join && s.draft?.step !== 'take' && !$('#reader').open && !document.body.classList.contains('finding') && !document.activeElement?.matches('input:not([type=radio]),textarea')) { if (here) buzz(12); go(); }
+  }
+  const pushSoon = () => { clearTimeout(pushWait); pushWait = setTimeout(() => sync(true), 700); };
+  // Looks often at first, then less and less while nobody touches the page.
+  const poll = () => { clearTimeout(pollWait); pollWait = setTimeout(async () => { if (!document.hidden && s.sync) await sync(); pace = Math.min(pace * 1.4, 6e5); poll(); }, pace); };
+  const wake = () => { pace = 15000; if (s.sync && !document.hidden) sync(); poll(); };
+  for (const e of ['online', 'pageshow']) addEventListener(e, wake);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  addEventListener('pointerdown', () => { if (pace > 40000) wake(); });
+
+  // ---- inviting and joining ----
+  const base = () => location.origin + location.pathname, joinLink = () => base() + '#join=' + s.sync.secret;
+  async function pass(text) { if (navigator.share) { try { await navigator.share({ text }); return 'sent'; } catch (e) { if (e.name === 'AbortError') return ''; } } return await copy(text) ? 'copied' : 'show'; }
+  async function invite() {
+    if (!s.sync) { s.sync = Core.newSync(); save(); } sync();
+    const text = `Read a book a day with me. This opens our own shelf, just for the two of us, so keep the link private:\n${joinLink()}`, how = await pass(text);
+    if (how === 'show') return showText('Copy this invite and send it', text); if (!how) return;
+    go(() => { ui.invited = how; ui.step = canLogin() && !s.sync.login ? 'login' : null; ui.tab = 'today'; top(); }); say(how === 'sent' ? 'Invite sent.' : `Invite copied. Paste it into a chat with ${mate()}.`);
+  }
+  async function lookUp(secret) {
+    const k = await keysFor(secret), recs = []; let since = 0, got;
+    for (let n = 0; n < 80 && (!got || got.more); n++) { got = await post({ token: k.token, since }); for (const [id, data] of got.items) { const x = await Core.open(k, id, data); if (x) recs.push(x); } since = got.rev; }
+    return recs;
+  }
+  async function openShelf(secret, who) {
+    if (!canShare() && !sample) throw new Error('This copy of the app has no shared shelves.'); if (sample) leaveSample();
+    if (s.sync?.secret === secret) return go(() => { ui = fresh(); top(); });
+    if (s.sync?.mate) throw new Error(`This phone already shares a shelf with ${mate()}. Stop sharing it first, then open the link again.`);
+    const recs = await lookUp(secret), all = Core.members(recs); if (!all.length) throw new Error('There is no shelf behind this link yet. Try again in a minute, or ask for a new link.');
+    // Only your own login opens a shelf straight away. A link always asks first, whoever sent it.
+    if (who && all.some(m => m.id === who)) return enter({ secret, recs }, who, '', true);
+    go(() => { ui = fresh(); ui.join = { secret, recs, all }; pending = null; top(); });
+  }
+  function enter(j, id, name, login) {
+    const old = s.sync?.secret; Core.join(s, j.secret, j.recs, id, name); s.sync.login = !!login; Core.settle(s, today()); pending = null; lit = null; save(); navigator.storage?.persist?.().catch(() => {});
+    // An invite this phone sent earlier is not needed any more.
+    if (old && old !== j.secret) Core.unlock(old).then(k => post({ token: k.token, remove: true })).catch(() => {});
+    go(() => { ui = fresh(); ui.step = canLogin() && !login ? 'login' : null; top(); }); sync(); poll();
+  }
+  const orShow = (run, id) => async () => { const err = $(id); err.textContent = ''; try { await run(); } catch (e) { (err.isConnected ? err : $('#say')).textContent = e.message; } };
+
+  // ---- signing in ----
+  const NOPE = 'Nothing was opened. Try again, or open your private link instead.';
+  async function saveLogin() {
+    if (!s.sync) { s.sync = Core.newSync(); save(); } sync(); const name = `${s.me.name}, shelf with ${mate()}`;
+    try {
+      await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Shelf for Two' }, user: { id: Core.packLogin(s), name, displayName: name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], attestation: 'none', timeout: 120000,
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' } } });
+    } catch { throw new Error('Your login was not saved. Try again, or keep your private link somewhere safe.'); }
+    s.sync.login = true; save(); buzz(16); go(() => { ui.step = null; top(); }); say('Login saved.');
+  }
+  async function signIn() {
+    let c; try { c = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), userVerification: 'required', timeout: 120000 } }); } catch { throw new Error(NOPE); }
+    const { secret, who } = Core.readLogin(c?.response?.userHandle); await openShelf(secret, who);
+  }
+
+  const seedPair = w => h('div', { class: 'duo' }, tome({ title: 'Meditations', author: 'Marcus Aurelius', src: $('#seed-a').src }, { w, rest: 24, name: 'mine', spin: -60 }), tome({ title: 'Mrs. Dalloway', author: 'Virginia Woolf', src: $('#seed-b').src }, { w, rest: -24, name: 'theirs', spin: 60 }));
+  const appHint = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone && h('p', { class: 'hint' }, 'Next, use Share, then Add to Home Screen. Open the app from there and tap Sign in.');
+  function viewStep() {
+    const err = h('p', { class: 'err', id: 'st-err', role: 'alert' }), later = btn('Later', () => go(() => { ui.step = null; top(); }), 'link');
+    if (ui.step === 'invite') return scene(seedPair(150), h('h1', { id: 'step', tabindex: '-1' }, `Invite ${mate()}`), h('p', { class: 'lead' }, `Send one private link. After that, the books you each read show up on both your phones. ${mate()} needs no account and no app store.`), btn(`Send ${mate()} the link`, orShow(invite, '#st-err'), 'wide'), err, later);
+    return scene(seedPair(150), h('h1', { id: 'step', tabindex: '-1' }, 'Save your login'), h('p', { class: 'lead' }, 'Open this shelf on any phone of yours with Face ID, a fingerprint or your screen lock. There is no email and no password.'), btn('Save my login', orShow(saveLogin, '#st-err'), 'wide'), err, appHint(), later);
+  }
+  function viewJoin() {
+    const j = ui.join, one = j.all.length === 1, a = j.all[0], n = Core.shelf(s).length, err = h('p', { class: 'err', id: 'j-err', role: 'alert' }), not = btn('Not now', () => go(() => { ui.join = null; top(); }), 'link');
+    shine({ title: 'Meditations', author: '', src: $('#seed-a').src }); const pair = seedPair(one && !s.me.id ? 100 : 150);
+    if (!one) return scene(pair, h('h1', null, 'Who are you?'), h('p', { class: 'lead' }, `This shelf belongs to ${j.all[0].name} and ${j.all[1].name}. Choose your name to open it here.`), j.all.map(m => btn(m.name, () => enter(j, m.id), 'wide')), not);
+    const name = !s.me.id && h('input', { id: 'j-me', maxlength: 40, autocomplete: 'given-name', value: a.them });
+    return scene(pair, h('h1', null, `${a.name} invited you`), h('p', { class: 'lead' }, `A private shelf for the two of you. The books you each read show up on both your phones.${n ? ` The ${n === 1 ? 'book' : n + ' books'} on this phone will come with you.` : ''}`),
+      h('form', { class: 'names', onsubmit: ev => { ev.preventDefault(); const me = name ? name.value.trim() : s.me.name; if (!me) { err.textContent = 'Type your name. It goes on the books you read.'; name.focus(); return; } if (me.toLowerCase() === a.name.toLowerCase() && name) { err.textContent = 'Use two different names, so the app can tell you apart.'; name.focus(); return; } enter(j, s.me.id || Core.newId(), me); } },
+        name && h('div', { class: 'field' }, h('label', { for: 'j-me' }, 'Your name'), name), err, h('button', { class: 'btn wide' }, 'Join the shelf')), !s.me.id && btn(`I am ${a.name}`, () => enter(j, a.id), 'link'), not);
+  }
+
+  // The card that shows how sharing stands, on the Shelf page and wherever an invite is still open.
+  function sharing(full) {
+    if (!canShare() || !full && s.sync?.mate) return null;
+    const err = h('p', { class: 'err', id: 'sh-err', role: 'alert' }), on = !!s.sync?.mate;
+    const stop = () => { err.replaceChildren(h('p', null, on ? `You and ${mate()} keep every book already on your phones. The shared copy is deleted, and new books stop crossing over.` : 'The link stops working. Your books stay on this phone.'), row(btn('Stop sharing', orShow(async () => { const k = await keysFor(s.sync.secret); await post({ token: k.token, remove: true }); s.sync = null; save(); go(); }, '#sh-err')), btn('Cancel', () => err.replaceChildren(), 'glass'))); };
+    return h('section', { class: 'extra', id: 'share' }, h('h2', null, on ? `Shared with ${mate()}` : s.sync ? `${mate()} has not joined yet` : 'One shelf for the two of you'),
+      h('p', null, on ? (net === 'ok' ? 'Books cross over by themselves. Only your two phones can read them.' : 'You are offline, or the shared shelf is busy. Books cross over when it is back.') : s.sync ? 'Once the link is opened, your books show up on both phones.' : `Right now these books are only on this phone. Invite ${mate()}, and the books you each read show up on both.`),
+      row(!on && btn(s.sync ? 'Send the link again' : `Invite ${mate()}`, orShow(invite, '#sh-err')), full && canLogin() && s.sync && !s.sync.login && btn('Save my login', orShow(saveLogin, '#sh-err'), on ? '' : 'glass'), full && !s.sync && canLogin() && btn('Sign in', orShow(signIn, '#sh-err'), 'glass'),
+        full && on && btn('Copy my private link', async () => { if (await copy(joinLink())) say('Copied. Anyone with this link can open your shelf.'), err.replaceChildren(h('p', null, 'Copied. Keep it private: anyone with this link can open your shelf.')); else showText('Your private link', joinLink()); }, 'glass'), full && s.sync && btn('Stop sharing', stop, 'link')), err);
+  }
   // ---- a sample shelf, so anyone can look around before starting ----
   function sampleShelf() {
     const se = p => [{ title: 'Read it free at Standard Ebooks', url: 'https://standardebooks.org/ebooks/' + p }], today = Core.localDay(), seed = id => $('#seed-' + id).src;
@@ -1256,7 +1452,7 @@ Use straight double quotes around every name and text. Inside the text, use sing
     st.partnerResults[day(1)] = { guess: true }; st.partnerResults[day(2)] = { guess: true, quiz: 2 };
     return st;
   }
-  render(); fromLink();
+  render(); fromLink(); wake();
 })();
 </script>
 <style>
