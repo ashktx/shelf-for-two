@@ -1,5 +1,5 @@
 {
-  "name": "shelf-mailbox",
+  "name": "shelf-for-two",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [{ "name": "SHELF", "class_name": "Shelf" }] },
