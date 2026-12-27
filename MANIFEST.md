@@ -55,10 +55,17 @@ The Python tests also need Chrome and `pip install playwright pillow`.
 
 1. **Set up the mailbox.** Deploy `server/` to Cloudflare, put its address in `const SYNC` in `index.html`, run `npm run seal`, and check it from the live page. Until then `SYNC` is empty, and sharing and login stay hidden.
 2. **Merge pull request 2** after step 1. The README already describes sharing as working.
-3. **Set the default branch to `main`.** It is still `build/v0.1`, so after pull request 2 is merged, visitors to the repo would still see the older code.
+3. **Change the settings on Cloudflare and GitHub.** The checklist is below.
 4. **Try it on real iPhones.** Safari, the Home Screen app and Face ID have only been tested in simulated Chrome.
 5. **Try live answers** from all four AIs. The tests use saved and scrambled examples.
 6. **Move storage to IndexedDB** before a shelf is about a year old on iPhone. The app warns when space runs low.
+
+## Settings checklist, once pull request 2 is ready
+
+- [ ] Cloudflare, the Worker's build settings: set the root directory to `server`.
+- [ ] Cloudflare, same page: check that the production branch is `main`. If it is, merging pull request 2 deploys the mailbox.
+- [ ] GitHub, after the merge: switch the default branch from `build/v0.1` to `main`. Keep `build/v0.1`.
+- [ ] GitHub: confirm the repo stays public, or make it private. On a free GitHub plan, going private takes the live page down.
 
 ## Left out on purpose
 
