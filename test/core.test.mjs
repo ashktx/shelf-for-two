@@ -314,3 +314,79 @@ test('a year of reading and a long Goodreads list stay quick', () => {
   for (let i = 0; i < 365; i++) { const d = C.addDays('2026-01-01', i); s.mine[d] = entry(d, { book: { title: 'Mine ' + i } }); s.theirs[d] = entry(d, { book: { title: 'Theirs ' + i } }); s.opened[d] = true; }
   const t = Date.now(); assert.equal(C.upNext(s).length, 2000); assert.ok(Date.now() - t < 250, Date.now() - t + ' ms');
 });
+
+// ---- the shared shelf ----
+const two = () => {
+  const sync = C.newSync(), a = state({ me: { id: 'aaaaaaaaaaaaaaaa', name: 'Ana' }, partner: { id: '', name: 'Ben' }, sync });
+  return { a, secret: sync.secret };
+};
+const trade = async (k, from, box) => { for (const { x, sig } of C.outbox(from)) { const id = await C.itemId(k, x); box.set(id, await C.seal(k, id, x)); from.sync.seen[x.day] = sig; } };
+const read = async (k, box) => (await Promise.all([...box].map(([id, d]) => C.open(k, id, d)))).map(plain);
+
+test('two phones end up with the same shelf', async () => {
+  const { a, secret } = two(), k = await C.unlock(secret), box = new Map();
+  a.mine['2026-12-24'] = entry('2026-12-24'); await trade(k, a, box); assert.equal(box.size, 1, 'an unsent book stays on the phone');
+  a.sent['2026-12-24'] = true; await trade(k, a, box); assert.equal(box.size, 2); assert.equal(C.outbox(a).length, 0, 'nothing is sent twice');
+  const recs = await read(k, box), b = C.blank(); assert.deepEqual(plain(C.members(recs)), [{ id: a.me.id, name: 'Ana', them: 'Ben' }]);
+  C.join(b, secret, recs, 'bbbbbbbbbbbbbbbb', 'Ben'); assert.equal(b.partner.name, 'Ana'); assert.equal(b.theirs['2026-12-24'].book.title, a.mine['2026-12-24'].book.title); assert.ok(!b.opened['2026-12-24'], 'and it arrives wrapped');
+  b.mine['2026-12-24'] = entry('2026-12-24', { book: { title: 'Dune' } }); b.sent['2026-12-24'] = b.opened['2026-12-24'] = true; b.results['2026-12-24'] = { guess: true }; await trade(k, b, box);
+  let news = false; for (const x of await read(k, box)) news = C.absorb(a, x) || news;
+  assert.ok(news); assert.equal(a.partner.id, b.me.id); assert.equal(a.theirs['2026-12-24'].book.title, 'Dune'); assert.deepEqual(plain(a.partnerResults), { '2026-12-24': { guess: true } });
+  news = false; for (const x of await read(k, box)) news = C.absorb(a, x) || news; assert.equal(news, false, 'hearing it again changes nothing');
+  assert.deepEqual(plain(C.questions(a, '2026-12-24', '2026-12-24')), plain(C.questions(b, '2026-12-24', '2026-12-24')));
+});
+
+test('the mailbox sees nothing it can read, and cannot swap records', async () => {
+  const { a, secret } = two(), k = await C.unlock(secret), box = new Map(); a.mine['2026-12-24'] = entry('2026-12-24'); a.sent['2026-12-24'] = true; await trade(k, a, box);
+  const seen = JSON.stringify([...box]) + k.token; for (const t of ['Ana', 'Ben', 'Paranoid', '2026', a.me.id, secret]) assert.ok(!seen.includes(t) && !Buffer.from(seen, 'base64').includes(t), t);
+  const [[i1, d1], [i2]] = [...box]; assert.equal(await C.open(k, i2, d1), null, 'moved to another place'); assert.equal(await C.open(k, i1, d1.slice(0, -2) + 'AA'), null, 'changed');
+  const other = await C.unlock(C.newSync().secret); assert.equal(await C.open(other, i1, d1), null, 'someone else\u2019s key'); assert.notEqual(other.token, k.token);
+  for (const junk of ['', 'x', 'A'.repeat(50), '%%']) assert.equal(await C.open(k, i1, junk), null);
+});
+
+test('a third person cannot write to the shelf of two', async () => {
+  const { a } = two(); C.absorb(a, { who: 'bbbbbbbbbbbbbbbb', day: 'me', name: 'Ben' });
+  assert.equal(C.absorb(a, { who: 'cccccccccccccccc', day: '2026-12-24', e: plain(entry('2026-12-24')) }), false); assert.deepEqual(plain(a.theirs), {}); assert.equal(a.partner.id, 'bbbbbbbbbbbbbbbb');
+});
+
+test('hostile records change nothing', () => {
+  const { a } = two(), before = JSON.stringify(a);
+  for (const x of [null, 5, {}, { who: 'x' }, { who: '__proto__', day: '__proto__' }, { who: 5, day: '2026-12-24' }]) assert.equal(C.absorb(a, x), false);
+  assert.equal(JSON.stringify(a), before); C.absorb(a, { who: 'bbbbbbbbbbbbbbbb', day: '2026-12-24', e: { book: { title: 'X' }, keep: 9 }, r: { guess: 'x', note: 5 } }); assert.deepEqual(plain(a.theirs), {});
+});
+
+test('a new phone gets the whole shelf back, and sends nothing again', async () => {
+  const { a, secret } = two(), k = await C.unlock(secret), box = new Map();
+  for (const d of ['2026-12-22', '2026-12-23']) { a.mine[d] = entry(d); a.sent[d] = a.opened[d] = true; a.results[d] = { guess: false, note: 'n' }; } await trade(k, a, box);
+  const b = state({ me: { id: 'bbbbbbbbbbbbbbbb', name: 'Ben' }, sync: C.newSync(secret), mine: { '2026-12-22': entry('2026-12-22', { book: { title: 'Dune' } }) }, sent: { '2026-12-22': true } }); await trade(k, b, box);
+  const fresh = C.blank(); C.join(fresh, secret, await read(k, box), a.me.id);
+  assert.deepEqual(plain(fresh.me), plain(a.me)); assert.deepEqual(Object.keys(fresh.mine), ['2026-12-22', '2026-12-23']); assert.equal(fresh.theirs['2026-12-22'].book.title, 'Dune'); assert.deepEqual(plain(fresh.results), plain(a.results)); assert.equal(fresh.opened['2026-12-22'], true);
+  assert.deepEqual(plain(C.outbox(fresh).map(o => o.x.day)), []);
+});
+
+test('books already on a phone come along when it joins', async () => {
+  const { a, secret } = two(), k = await C.unlock(secret), box = new Map(); await trade(k, a, box);
+  const b = state({ me: { id: 'bbbbbbbbbbbbbbbb', name: 'Ben' }, partner: { id: 'zzzzzzzzzzzzzzzz', name: 'Annie' }, mine: { '2026-12-20': entry('2026-12-20') }, sent: { '2026-12-20': true } });
+  C.join(b, secret, await read(k, box), b.me.id); assert.equal(b.partner.id, a.me.id); assert.deepEqual(plain(C.outbox(b).map(o => o.x.day)), ['me', '2026-12-20']);
+});
+
+test('a login survives the round trip, and a stranger\u2019s does not open anything', () => {
+  const { a, secret } = two(), l = C.readLogin(C.packLogin(a).buffer); assert.equal(l.secret, secret); assert.equal(l.who, a.me.id); assert.ok(C.packLogin(a).length <= 64);
+  for (const x of [null, new Uint8Array(5).buffer, new Uint8Array(40).buffer]) assert.throws(() => C.readLogin(x), /not for a shelf/);
+  const s = C.cleanState({ ...plain(a), sync: { ...plain(a.sync), rev: 'x', seen: { me: 'ok', bad: 'x', '2026-12-24': 5 } } }); assert.equal(s.sync.rev, 0); assert.deepEqual(plain(s.sync.seen), { me: 'ok' });
+  assert.equal(C.cleanState({ ...plain(a), sync: { secret: 'short' } }).sync, null);
+});
+
+test('the largest book fits in the mailbox', async () => {
+  const k = await C.unlock(C.newSync().secret), wild = n => Array.from({ length: n }, () => String.fromCharCode(0x4e00 + Math.floor(Math.random() * 20000))).join('');
+  const e = entry('2026-12-24', { gist: wild(1200), lessons: Array.from({ length: 5 }, () => ({ name: wild(120), why: wild(600) })), weak: wild(600), why: wild(600), mine: wild(600), yours: wild(600), ask: wild(300) });
+  const data = await C.seal(k, 'x'.repeat(22), { who: 'a'.repeat(16), day: '2026-12-24', e }); assert.ok(data.length < 40000, String(data.length)); assert.ok(await C.open(k, 'x'.repeat(22), data));
+});
+
+test('one reader on two devices settles on one version', async () => {
+  const { a, secret } = two(), k = await C.unlock(secret), box = new Map(), D = '2026-12-24'; a.mine[D] = entry(D); a.sent[D] = true; await trade(k, a, box);
+  const b = C.blank(); C.join(b, secret, await read(k, box), a.me.id);
+  a.results[D] = { note: 'phone', guess: true }; b.results[D] = { guess: true, note: 'laptop' }; b.opened[D] = true; a.mine['2026-12-25'] = entry('2026-12-25'); b.mine['2026-12-25'] = entry('2026-12-25', { book: { title: 'Dune' } }); a.sent['2026-12-25'] = b.sent['2026-12-25'] = true;
+  for (let i = 0; i < 3; i++) for (const s of [a, b]) { await trade(k, s, box); for (const x of await read(k, box)) C.absorb(s, x); }
+  assert.deepEqual([C.outbox(a).length, C.outbox(b).length], [0, 0]); assert.equal(a.results[D].note, b.results[D].note); assert.equal(a.mine['2026-12-25'].book.title, b.mine['2026-12-25'].book.title); assert.equal(a.opened[D], true);
+});
